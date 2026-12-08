@@ -70,7 +70,7 @@ for firmware_file in "$CORE_DIR"/firmwares/*; do
 		[ -z "$variant" ] && continue
 		[[ "$basename_file" == "zephyr-${variant}."* ]] && keep=true
 	done <<< "$GROUP_VARIANTS"
-	$keep || rm -f "$firmware_file"
+	$keep || rm -rf "$firmware_file"
 done
 
 mkdir -p "$(dirname "$OUTPUT_ARCHIVE")"
