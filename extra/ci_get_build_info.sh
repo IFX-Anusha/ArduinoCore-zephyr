@@ -25,7 +25,8 @@
 #  - ARTIFACTS: list of artifacts, including the "zephyr" umbrella artifact
 #  - PACKAGE_DATA: ARTIFACTS entries, each requiring the builds of its boards
 #  - SUB_ARCHES: list of architectures the artifacts are built for
-#  - CI_BUILDS_URL: latest ci-builds index for this branch (official repo only)
+#  - CI_BUILDS_URL: latest ci-builds index for this branch (official repo only),
+#    or the one in the CI_BUILDS_URL_OVERRIDE variable, if set (for forks)
 #
 # Each entry of ALL_BOARD_DATA, PACKAGE_DATA and ALL_BOARD_FQBNS has an 'id'
 # naming the job built from it: "build-<board>", "package-<artifact>" and
@@ -55,7 +56,16 @@ NATIVE_SIM_BOARD_DATA=$(jq -c 'map(select(.artifact == "native_sim") | . + {id: 
 CORE_VER=$(extra/get_core_version.sh)
 CORE_TAG=$(git describe --tags --exact-match --exclude '*/*' 2>/dev/null || echo $CORE_HASH)
 if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-	CORE_BRANCH=$(git branch -r --contains HEAD --sort=-committerdate --format='%(refname:short)' | sed 's|origin/||' | grep -v HEAD | head -1)
+	# The tagged commit may be part of main, a feature branch, or both.
+	if git merge-base --is-ancestor HEAD origin/main; then
+		# Anything reachable from main is tracked on main.
+		CORE_BRANCH=main
+	else
+		# Pick the branch with the fewest commits ahead from all
+		# branches containing the tag.
+		BRANCHES=$(git for-each-ref --contains HEAD --format='%(ahead-behind:HEAD) %(refname:lstrip=3)' refs/remotes/origin | grep -v ' HEAD$')
+		CORE_BRANCH=$(sort -k1,1n <<< "$BRANCHES" | head -1 | cut -d' ' -f3)
+	fi
 	[[ -n "$CORE_BRANCH" ]] || { echo "::error::No branch found containing tag $GITHUB_REF_NAME"; exit 1; }
 else
 	CORE_BRANCH=${GITHUB_BASE_REF:-$GITHUB_REF_NAME}
@@ -69,8 +79,10 @@ PACKAGE_DATA=$(jq -c --argjson artifacts "$ARTIFACTS" '. as $boards | $artifacts
 	})' <<< ${ALL_BOARD_DATA})
 SUB_ARCHES=$(jq -c 'map(.subarch) | unique' <<< ${ALL_BOARD_DATA})
 
-CI_BUILDS_URL=
-if [[ "$GITHUB_REPOSITORY" == "arduino/ArduinoCore-zephyr" ]]; then
+CI_BUILDS_URL=${CI_BUILDS_URL_OVERRIDE:-}
+if [ -n "$CI_BUILDS_URL" ]; then
+	echo "::notice::Using repo-specified ci-builds index at $CI_BUILDS_URL"
+elif [[ "$GITHUB_REPOSITORY" == "arduino/ArduinoCore-zephyr" ]]; then
 	# for pull requests and pushes to the official Arduino repo, use the latest ci-built core as a reference
 	CI_BUILDS_URL="https://arduino.github.io/core-ci-builds/package_arduino_zephyr_${CORE_BRANCH}_ci_index.json"
 	if ! wget -q --method=HEAD "$CI_BUILDS_URL" >& /dev/null ; then

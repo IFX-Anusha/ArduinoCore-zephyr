@@ -8,17 +8,12 @@
 if(SB_CONFIG_BOOTLOADER_MCUBOOT)
   set(mcuboot_APPLICATION_CONFIG_DIR ${CMAKE_CURRENT_LIST_DIR}/../mcuboot
     CACHE INTERNAL "MCUboot configuration directory")
-  # the MCUboot snippets are in mcuboot/snippets
-  set(mcuboot_SNIPPET_ROOT ${CMAKE_CURRENT_LIST_DIR}/../mcuboot
-    CACHE INTERNAL "MCUboot snippet root")
-  # serial recovery replies must not be truncated, see mcuboot/snippets: add
-  # the snippet to any given with -Dmcuboot_SNIPPET (sysbuild only passes cache
-  # variables to the images)
-  set(mcuboot_snippets $CACHE{mcuboot_SNIPPET})
-  if(NOT mcuboot-cdc-flow-control IN_LIST mcuboot_snippets)
-    list(APPEND mcuboot_snippets mcuboot-cdc-flow-control)
-    set(mcuboot_SNIPPET "${mcuboot_snippets}" CACHE STRING "MCUboot snippets" FORCE)
-  endif()
+
+  # the MCUboot hooks (DFU boot mode, update policy, double tap) are an extra
+  # module of the MCUboot image, each one built only when the board's
+  # MCUboot configuration (mcuboot/boards/) turns it on
+  set(mcuboot_EXTRA_ZEPHYR_MODULES ${CMAKE_CURRENT_LIST_DIR}/../mcuboot/hooks
+    CACHE INTERNAL "Arduino MCUboot hooks")
 
   # configured shields are for the loader only
   set(mcuboot_SHIELD "" CACHE STRING "MCUboot shields" FORCE)

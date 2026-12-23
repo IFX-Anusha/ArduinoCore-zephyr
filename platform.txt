@@ -16,14 +16,18 @@ compiler.warning_flags.more=-Wall -Wno-type-limits -Wno-missing-field-initialize
 compiler.warning_flags.all=-Wall -Wextra -Werror=return-type
 
 compiler.path={build.compiler_path}
+# Debug info only with "Optimize for Debugging"
+compiler.optimization_flags=-Os
+compiler.optimization_flags.release=-Os
+compiler.optimization_flags.debug=-g -Os
 compiler.c.cmd={build.crossprefix}gcc
-compiler.c.flags=-g -Os -c {compiler.define} {compiler.warning_flags} {compiler.zephyr.macros} "@{compiler.zephyr.machine_flags_file}" "@{compiler.zephyr.cflags_file}" -fdata-sections -ffunction-sections -MMD
+compiler.c.flags={compiler.optimization_flags} -c {compiler.define} {compiler.warning_flags} {compiler.zephyr.macros} "@{compiler.zephyr.machine_flags_file}" "@{compiler.zephyr.cflags_file}" -fdata-sections -ffunction-sections -MMD
 compiler.c.elf.cmd={build.crossprefix}g++
 compiler.c.elf.flags=-Wl,--gc-sections -Wl,-z,noexecstack "@{compiler.zephyr.machine_flags_file}" -std=gnu++17
 compiler.S.cmd={build.crossprefix}g++
 compiler.S.flags=-c -x assembler-with-cpp "@{compiler.zephyr.machine_flags_file}"
 compiler.cpp.cmd={build.crossprefix}g++
-compiler.cpp.flags=-g -Os -std=gnu++17 -c {compiler.define} {compiler.warning_flags} {compiler.zephyr.macros} "@{compiler.zephyr.machine_flags_file}" "@{compiler.zephyr.cxxflags_file}" {compiler.zephyr.common_ldflags} {compiler.zephyr.extra_ldflags} {compiler.zephyr.common_cxxflags} {compiler.zephyr.extra_cxxflags} -MMD
+compiler.cpp.flags={compiler.optimization_flags} -std=gnu++17 -c {compiler.define} {compiler.warning_flags} {compiler.zephyr.macros} "@{compiler.zephyr.machine_flags_file}" "@{compiler.zephyr.cxxflags_file}" {compiler.zephyr.common_ldflags} {compiler.zephyr.extra_ldflags} {compiler.zephyr.common_cxxflags} {compiler.zephyr.extra_cxxflags} -MMD
 compiler.ar.cmd={build.crossprefix}ar
 compiler.ar.flags=rcs
 compiler.objcopy.cmd=
@@ -62,7 +66,7 @@ compiler.zephyr.common_ldflags=-fno-exceptions -fno-rtti -fno-threadsafe-statics
 compiler.zephyr.extra_cxxflags=
 compiler.zephyr.extra_ldflags=-lstdc++ -lsupc++ -lm -lgcc -lc
 
-# these can be overriden in boards.txt
+# these can be overridden in boards.txt
 build.extra_flags=
 build.extra_ldflags=
 # native_sim posing as a board: the define with the variant.h of that board
@@ -92,7 +96,7 @@ build.link_args.check-dynamic="-T{build.variant.path}/syms-dynamic.ld" "-T{build
 
 # link_args.build-* are used to create the final binary. -common are added to both static and dynamic.
 build.link_args.build-dynamic="-T{build.ldscript.path}/build-dynamic.ld" -r
-build.link_args.build-static="-T{build.variant.path}/syms-static.ld" "-T{build.ldscript.path}/memory-static.ld" "-T{build.ldscript.path}/build-static.ld"
+build.link_args.build-static="-T{build.variant.path}/syms-static.ld" "-T{build.ldscript.path}/memory-static.ld" "-T{build.ldscript.path}/build-static.ld" -Wl,--orphan-handling=error
 build.link_args.build-common="-Wl,-Map,{build.path}/{build.project_name}.map" -o "{build.path}/{build.project_name}_debug.elf"
 
 # zsk_args are used to create the final binary with zephyr-sketch-tool
@@ -102,6 +106,23 @@ build.zsk_args.mode-static=-prelinked
 build.zsk_args.startup-mode-wait=
 build.zsk_args.startup-mode-app=-wait_for_app
 build.zsk_args.startup-mode-immediate=-immediate
+
+# squashed loader+sketch images: build.sh sets build.zsk_args.squash to
+# {tools.patterns.zsk_squash_args}, build.squash.erase_size,
+# build.squash.header_size, build.squash.slot_size (the maximum size of the
+# signed image), build.squash.dfu_offset (the erased bytes before the image in
+# the .signed.dfu copy for MCUboot's USB DFU, 0 for none) and
+# build.squash.image_version in boards.local.txt
+build.zsk_args.squash=
+# the .elf is uploaded only in dynamic mode: a static build squashes the .bin alone
+build.zsk_args.squash_elf-dynamic={build.zsk_args.squash}
+build.zsk_args.squash_elf-static=
+build.squash.erase_size=
+build.squash.header_size=
+build.squash.slot_size=
+build.squash.dfu_offset=0
+build.squash.image_version=
+tools.patterns.zsk_squash_args=-squash -loader_bin "{runtime.platform.path}/firmwares/{build.variant}/loader.bin" -pem_file "{build.signing_key}" -erase_size {build.squash.erase_size} -header_size {build.squash.header_size} -slot_size {build.squash.slot_size} -dfu_offset {build.squash.dfu_offset} -image_version {build.squash.image_version}
 
 # These can be overridden in platform.local.txt
 compiler.c.extra_flags=
@@ -113,7 +134,7 @@ compiler.objcopy.eep.extra_flags=
 compiler.elf2hex.extra_flags=
 
 # {build.library_discovery_phase} is set to 1 by the builder during library discovery.
-# (this is available since arduino-builder>=1.5.5, keeping the default here for backward compatiblity)
+# (this is available since arduino-builder>=1.5.5, keeping the default here for backward compatibility)
 build.library_discovery_phase=0
 build.library_discovery_phase_flag=-DARDUINO_LIBRARY_DISCOVERY_PHASE={build.library_discovery_phase}
 
@@ -140,6 +161,9 @@ recipe.c.o.pattern="{compiler.path}{compiler.c.cmd}" {compiler.c.flags} -DARDUIN
 
 ## Compile c++ files
 recipe.cpp.o.pattern="{compiler.path}{compiler.cpp.cmd}" {compiler.cpp.flags} -DARDUINO={runtime.ide.version} -DARDUINO_{build.board} -DARDUINO_ARCH_{build.arch} -DARDUINO_ARCH_ZEPHYR {build.posed_variant_flags} {build.library_discovery_phase_flag} {includes} {build.extra_flags} {build.extra_ldflags} {compiler.cpp.extra_flags} "-I{build.core.path}/api/deprecated" "-I{build.core.path}/api/deprecated-avr-comp" "-iprefix{build.variant.path}" "@{compiler.zephyr.includes_file}" "{source_file}" -o "{object_file}"
+
+## Preprocess c++ files without comments
+preproc.macros.flags=-w -x c++ -E
 
 ## Compile asm files
 recipe.S.o.pattern="{compiler.path}{compiler.S.cmd}" {compiler.S.flags} -DARDUINO={runtime.ide.version} -DARDUINO_{build.board} -DARDUINO_ARCH_{build.arch} -DARDUINO_ARCH_ZEPHYR {build.posed_variant_flags} {includes} {build.extra_flags} {build.extra_ldflags} {compiler.cpp.extra_flags} "-I{build.core.path}/api/deprecated" "-I{build.core.path}/api/deprecated-avr-comp" "-iprefix{build.variant.path}" "@{compiler.zephyr.includes_file}" "{source_file}" -o "{object_file}"
@@ -168,8 +192,8 @@ recipe.objcopy.bin.pattern="{compiler.path}{compiler.elf2hex.cmd}" {compiler.elf
 recipe.objcopy.hex.pattern="{compiler.path}{compiler.elf2hex.cmd}" {compiler.elf2hex.hex.flags} {compiler.elf2hex.extra_flags} "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.hex"
 
 ## Mangle the file
-recipe.hooks.objcopy.postobjcopy.1.pattern="{runtime.tools.zephyr-sketch-tool.path}/zephyr-sketch-tool" {build.zsk_args.debug} {build.zsk_args.mode-{build.link_mode}} {build.zsk_args.startup-mode-{build.boot_mode}} "{build.path}/{build.project_name}.elf"
-recipe.hooks.objcopy.postobjcopy.2.pattern="{runtime.tools.zephyr-sketch-tool.path}/zephyr-sketch-tool" {build.zsk_args.debug} {build.zsk_args.mode-{build.link_mode}} {build.zsk_args.startup-mode-{build.boot_mode}} "{build.path}/{build.project_name}.bin"
+recipe.hooks.objcopy.postobjcopy.1.pattern="{runtime.tools.zephyr-sketch-tool.path}/zephyr-sketch-tool" {build.zsk_args.debug} {build.zsk_args.mode-{build.link_mode}} {build.zsk_args.startup-mode-{build.boot_mode}} {build.zsk_args.squash_elf-{build.link_mode}} "{build.path}/{build.project_name}.elf"
+recipe.hooks.objcopy.postobjcopy.2.pattern="{runtime.tools.zephyr-sketch-tool.path}/zephyr-sketch-tool" {build.zsk_args.debug} {build.zsk_args.mode-{build.link_mode}} {build.zsk_args.startup-mode-{build.boot_mode}} {build.zsk_args.squash} "{build.path}/{build.project_name}.bin"
 recipe.hooks.objcopy.postobjcopy.3.pattern="{runtime.tools.zephyr-sketch-tool.path}/zephyr-sketch-tool" -ota -ota-loader "{runtime.platform.path}/firmwares/{build.variant}/{loader.basename}.bin" -ota-sketch "{build.path}/{build.project_name}.{upload.extension}" -ota-offset {build.ota.sketch_offset} -ota-magic {build.ota.magic} -output "{build.path}/{build.project_name}"
 
 ## Compute size
@@ -186,6 +210,7 @@ recipe.output.save_file={build.project_name}.{build.variant}.{upload.extension}
 # ---------------------------------
 pluggable_discovery.required.0=builtin:serial-discovery
 pluggable_discovery.required.1=builtin:mdns-discovery
+pluggable_discovery.required.2=builtin:dfu-discovery
 pluggable_monitor.required.serial=builtin:serial-monitor
 
 
@@ -279,7 +304,7 @@ tools.openocd.upload.pattern="{path}/{cmd}" -s "{path}/share/openocd/scripts/" {
 
 tools.openocd.program.params.verbose=-d2
 tools.openocd.program.params.quiet=-d0
-tools.openocd.program.pattern="{path}/{cmd}" {program.verbose} -s "{path}/share/openocd/scripts/" -f interface/{programmer.protocol}.cfg -f "{programmer.transport_script}" {swd_flash.config} -c "set filename0 "{program.artifacts.loader}"" -c "set filename1 "{program.artifacts.sketch}"" -c "set offset [expr {upload.address} + {upload.offset}]" -f "{runtime.platform.path}/debugger/flash_sketch.cfg"
+tools.openocd.program.pattern="{path}/{cmd}" {program.verbose} -s "{path}/share/openocd/scripts/" -f interface/{programmer.protocol}.cfg -f "{programmer.transport_script}" {swd_flash.config} -c "set filename0 "{program.artifacts.loader}"" -c "set filename1 "{program.artifacts.sketch}"" -c "set offset [expr {{upload.address} + {upload.offset}}]" -f "{runtime.platform.path}/debugger/flash_sketch.cfg"
 
 tools.openocd.bootloader.params.verbose=-d2
 tools.openocd.bootloader.params.quiet=-d0
@@ -332,6 +357,32 @@ tools.dfu-util.upload.pattern={tools.patterns.flash-loader-and-sketch}
 
 tools.dfu-util.bootloader.params.verbose=-d
 tools.dfu-util.bootloader.params.quiet=
+
+# Boards with a loader USB DFU (DFU DETACH or 1200-bps touch) and an MCUboot USB
+# DFU (double tap). upload_port.0 is the serial port (DFU run-time interface),
+# upload_port.1 MCUboot's DFU, upload_port.2 the loader's; pid defaults to "none".
+# - Serial port: detach, then wait for the loader DFU; full image (alt 0) when
+#   the loader version differs from {version}, else the sketch (alt 1).
+# - No port: MCUboot's DFU, no wait.
+# - DFU port: full image to that device (dfu-util-port).
+tools.dfu-util.dual_dfu.detach.cmd="{path}/{cmd}" --device {upload_port.0.vid}:{upload_port.0.pid},{upload_port.2.vid}:{upload_port.2.pid} -S {upload.port.properties.serialNumber} -e
+tools.dfu-util.dual_dfu.full.cmd="{path}/{cmd}" --device ,{upload_port.2.vid}:{upload_port.2.pid} -S {upload.port.properties.serialNumber} -D "{upload.artifacts.sketch}" -a0 -w
+tools.dfu-util.dual_dfu.sketch.cmd="{path}/{cmd}" --device ,{upload_port.2.vid}:{upload_port.2.pid} -S {upload.port.properties.serialNumber} -D "{upload.artifacts.sketch}" -a1 -w
+tools.dfu-util.dual_dfu.mcuboot.cmd="{path}/{cmd}" --device ,{upload_port.1.vid}:{upload_port.1.pid} -D "{upload.artifacts.sketch}" -a0
+tools.dfu-util.dual_dfu.pattern="{runtime.tools.scripting-tools.path}/scripting-tools" if eq "v{upload.port.properties.pid}" "vnone" {tools.dfu-util.dual_dfu.mcuboot.cmd} :: if not eq "v{upload.port.properties.pid}" "vnone" {tools.dfu-util.dual_dfu.detach.cmd} :: if and not eq "v{upload.port.properties.pid}" "vnone" {flash-loader-condition} {tools.dfu-util.dual_dfu.full.cmd} :: if and not eq "v{upload.port.properties.pid}" "vnone" not {flash-loader-condition} {tools.dfu-util.dual_dfu.sketch.cmd}
+
+# "Burn Bootloader" with the burner app on the same boards: the burner image
+# (iap_flash.image, upload.artifacts.loader) is always uploaded in full at alt 0,
+# through MCUboot's DFU without a port, else through the loader's DFU.
+tools.dfu-util.dual_dfu.iap_flash.full.cmd="{path}/{cmd}" --device ,{upload_port.2.vid}:{upload_port.2.pid} -S {upload.port.properties.serialNumber} -D "{upload.artifacts.loader}" -a0 -w
+tools.dfu-util.dual_dfu.iap_flash.mcuboot.cmd="{path}/{cmd}" --device ,{upload_port.1.vid}:{upload_port.1.pid} -D "{upload.artifacts.loader}" -a0
+tools.dfu-util.dual_dfu.iap_flash.pattern="{runtime.tools.scripting-tools.path}/scripting-tools" if eq "v{upload.port.properties.pid}" "vnone" {tools.dfu-util.dual_dfu.iap_flash.mcuboot.cmd} :: if not eq "v{upload.port.properties.pid}" "vnone" {tools.dfu-util.dual_dfu.detach.cmd} :: if not eq "v{upload.port.properties.pid}" "vnone" {tools.dfu-util.dual_dfu.iap_flash.full.cmd}
+
+tools.dfu-util-port.path={runtime.tools.dfu-util.path}
+tools.dfu-util-port.cmd=dfu-util
+tools.dfu-util-port.upload.params.verbose=-d
+tools.dfu-util-port.upload.params.quiet=
+tools.dfu-util-port.upload.pattern="{path}/{cmd}" --device ,{upload.port.properties.vid}:{upload.port.properties.pid} -S ,{upload.port.properties.serial} -a 0 -D "{upload.artifacts.sketch}"
 
 
 #
@@ -393,6 +444,18 @@ tools.remoteocd_network.upload.pattern="{path}/{cmd}" upload -a "{upload.port.ad
 
 
 #
+# ADAFRUIT-NRFUTIL
+#
+
+# adafruit-nrfutil must be installed manually and the executable must be in PATH.
+tools.adafruit-nrfutil.path=
+tools.adafruit-nrfutil.cmd=adafruit-nrfutil
+
+tools.adafruit-nrfutil.upload.params.verbose=--verbose
+tools.adafruit-nrfutil.upload.params.quiet=
+tools.adafruit-nrfutil.upload.pattern="{cmd}" {upload.verbose} dfu serial -pkg "{build.path}/{build.project_name}.zip" -p "{serial.port}" -b 115200
+
+#
 # PYOCD WRAPPER
 #
 
@@ -403,11 +466,27 @@ tools.pyocd.loader.format=elf
 tools.pyocd.cmd=pyocd
 tools.pyocd.upload.params.verbose=
 tools.pyocd.upload.params.quiet=
-tools.pyocd.upload.pattern="{cmd}" load --target {upload.target} {upload.artifacts.sketch}@{upload.address}
+tools.pyocd.upload.pattern="{cmd}" load --target {upload.target} "{upload.artifacts.loader}" "{upload.artifacts.sketch}@{upload.address}"
+tools.pyocd.program.params.verbose=
+tools.pyocd.program.params.quiet=
+tools.pyocd.program.pattern="{cmd}" load --target {upload.target} "{program.artifacts.loader}" "{program.artifacts.sketch}@{upload.address}"
 
 tools.pyocd.bootloader.params.verbose=
 tools.pyocd.bootloader.params.quiet=
 tools.pyocd.swd_flash.cmd="{tools.pyocd.cmd}" load --target {bootloader.target} "{swd_flash.image}"
+
+
+#
+# NXP LINKSERVER
+#
+
+# LinkServer cannot be distributed through the Arduino package index: install
+# it from NXP and make sure the LinkServer executable is in PATH.
+tools.linkserver.path=
+tools.linkserver.cmd=LinkServer
+tools.linkserver.program.params.verbose=
+tools.linkserver.program.params.quiet=
+tools.linkserver.program.pattern="{runtime.tools.scripting-tools.path}/scripting-tools" run "{cmd}" flash {upload.linkserver_device} load "{program.artifacts.loader}" :: run "{cmd}" flash {upload.linkserver_device} load "{program.artifacts.sketch}:{upload.address}"
 
 
 #
@@ -417,10 +496,27 @@ tools.pyocd.swd_flash.cmd="{tools.pyocd.cmd}" load --target {bootloader.target} 
 tools.jlink.path={runtime.tools.jlink.path}
 tools.jlink.cmd.linux=JLinkExe
 tools.jlink.cmd.windows=JLink.exe
-tools.jlink.cmd.darwin=JLinkExe
+tools.jlink.cmd.macosx=JLinkExe
 tools.jlink.upload.params.verbose=-v
 tools.jlink.upload.params.quiet=
 tools.jlink.upload.pattern="{path}/{cmd}" -CommanderScript "{build.path}/flasher.jlink"
+
+# "Burn Bootloader" over SWD with J-Link Commander: the
+# Commander script, which cannot take the image as an argument,
+# is a temporary file. On Windows this is done by a batch helper:
+# arduino-cli escapes the quotes inside a single 'cmd /c' argument
+# as \", which cmd.exe does not understand.
+tools.jlink.swd_flash.cmd=sh -c 'f=$(mktemp) || exit 1; printf "r\nh\nloadfile \042%s\042\nr\ng\nexit\n" "$1" > "$f"; "$2" -device "$3" -if SWD -speed 4000 -AutoConnect 1 -NoGui 1 -ExitOnError 1 -CommandFile "$f"; rc=$?; rm -f "$f"; exit $rc' jlink "{swd_flash.image}" "{tools.jlink.cmd}" "{bootloader.target}"
+tools.jlink.swd_flash.cmd.windows="{runtime.platform.path}/debugger/jlink_swd_flash.bat" "{tools.jlink.cmd}" "{bootloader.target}" "{swd_flash.image}"
+# writes program.squashed.image (a binary) at program.squashed.address: a
+# squashed loader+sketch image, checked by MCUboot like a USB upload; first
+# erases program.squashed.erase ("<start> <end>" ranges, "|"-separated; on
+# Windows the .windows value, "<start> <end>" pairs separated by spaces), the
+# MCUboot trailers so no stale swap request or revert hits the image; the x
+# keeps an empty value from dropping the argument
+program.squashed.erase=
+tools.jlink.program.cmd=sh -c 'f=$(mktemp) || exit 1; { printf "r\nh\n"; IFS="|"; for r in ${1#x}; do printf "erase %s\n" "$r"; done; printf "loadfile \042%s\042 %s\nr\ng\nexit\n" "$2" "$3"; } > "$f"; "$4" -device "$5" -if SWD -speed 4000 -AutoConnect 1 -NoGui 1 -ExitOnError 1 -CommandFile "$f"; rc=$?; rm -f "$f"; exit $rc' jlink "x{program.squashed.erase}" "{program.squashed.image}" "{program.squashed.address}" "{tools.jlink.cmd}" "{bootloader.target}"
+tools.jlink.program.cmd.windows="{runtime.platform.path}/debugger/jlink_program.bat" "{tools.jlink.cmd}" "{bootloader.target}" "{program.squashed.image}" {program.squashed.address} {program.squashed.erase}
 
 
 #
